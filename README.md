@@ -44,7 +44,7 @@ No third-party packages.
 
 ## Tools
 
-`read`, `write`, and `web_search` are available for turning a user's request into a PRD. Nothing in this repository chooses a tool or runs an agent loop yet.
+`read`, `write`, and `web_search` are available for turning a user's request into a PRD. The orchestrator is a prompt only. The agent loop reads the reconciled PRDs and writes code.
 
 | Tool | Description |
 | --- | --- |
@@ -59,3 +59,19 @@ No third-party packages.
 The frontend agent loads [Impeccable](https://github.com/pbakaus/impeccable) on every run. The repository is the `vendor/impeccable` submodule. Skills are read from `vendor/impeccable/.cursor/skills/impeccable`.
 
 Each frontend run applies the core skill and `craft-floor`, then any command named in the task (`critique`, `audit`, `polish`, and the rest). When the task names none, it applies `new-work`. The run also lists every skill in the submodule so the agent can open the other playbooks.
+
+## Orchestrator and the agent loop
+
+The orchestrator prompt reads every PRD and reconciles contradictions, overlaps, and gaps. It does not write code. Print it with:
+
+```bash
+python3 -m coding_agent orchestrator
+```
+
+The prompt's file plan is the input to the agent loop. Put reconciled PRDs in `prds/` or `docs/prds/`, then:
+
+```bash
+python3 -m coding_agent loop
+```
+
+A heading `## File: path/to/module.py` followed by `### function_name(arg: type) -> type` becomes a Python function. The loop builds and updates Python with the AST, and it leaves an existing function in place. Other files are written as text.

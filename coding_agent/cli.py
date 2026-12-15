@@ -5,12 +5,15 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from coding_agent import __version__
 from coding_agent.agents import AGENT_SLOTS
 from coding_agent.agents.web_fetching import DocsFetchError, WebFetchingAgent
 from coding_agent.coordinator import Coordinator
+from coding_agent.loop import CodegenError, run_loop
 from coding_agent.models import Plan, Task
+from coding_agent.prompts import ORCHESTRATOR_PROMPT
 
 _SAMPLE_DOCS = """
 <html>
@@ -34,6 +37,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "demo":
         return demo()
+    if args.command == "orchestrator":
+        sys.stdout.write(ORCHESTRATOR_PROMPT)
+        return 0
+    if args.command == "loop":
+        return _loop()
     try:
         slots = None if args.agents is None else _parse_slots(args.agents)
         plan = Coordinator().run(
@@ -159,6 +167,8 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list", help="Show the eight slots, including the empty one")
     sub.add_parser("demo", help="Run offline sample tasks")
+    sub.add_parser("orchestrator", help="Print the PRD reconciliation prompt")
+    sub.add_parser("loop", help="Write code from PRDs in prds/ and docs/prds/")
     run = sub.add_parser("run", help="Route one task and print each agent's output")
     run.add_argument("task", help="Coding task in plain language")
     run.add_argument(
@@ -168,6 +178,23 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--docs-url", help="Documentation URL for the web fetching agent")
     run.add_argument("--json", action="store_true", help="Print the plan as JSON")
     return parser
+
+
+def _loop() -> int:
+    try:
+        result = run_loop(Path.cwd())
+    except CodegenError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    if not result.prds:
+        sys.stdout.write("No PRDs in prds/ or docs/prds/.\n")
+        return 0
+    for written in result.files:
+        conflicts = f" ({'; '.join(written.conflicts)})" if written.conflicts else ""
+        sys.stdout.write(f"{written.action} {written.path}{conflicts}\n")
+    for skipped in result.skipped:
+        sys.stdout.write(f"skipped {skipped}\n")
+    return 0
 
 
 def _parse_slots(raw: str) -> tuple[int, ...]:
