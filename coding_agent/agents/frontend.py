@@ -1,6 +1,6 @@
 """Frontend agent for UI and UX.
 
-Every run loads the Impeccable skills from the vendor submodule and applies them.
+Every run loads a DESIGN.md from the getdesign.md submodule and applies it.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from coding_agent.agents.base import Agent, prior_text
-from coding_agent.impeccable import Involvement, display_root, involvement_for, markdown_section
+from coding_agent.getdesign import Involvement, color_tokens, display_path, guardrails, involvement_for
 from coding_agent.models import AgentResult, AgentSpec, Artifact, Task
 
 
@@ -19,9 +19,9 @@ class FrontendAgent(Agent):
         slot=1,
         id="frontend",
         name="Frontend",
-        role="UI and UX, using the Impeccable skills.",
-        inputs=("task description", "product framing", "backend handler sketch", "Impeccable skills"),
-        outputs=("screen and component outline", "UX states", "Impeccable skills applied"),
+        role="UI and UX, using a getdesign.md design system.",
+        inputs=("task description", "product framing", "backend handler sketch", "getdesign.md DESIGN.md"),
+        outputs=("screen and component outline", "UX states", "design system applied"),
     )
     patterns = (
         r"\bfrontend\b",
@@ -36,18 +36,18 @@ class FrontendAgent(Agent):
         r"\bcss\b",
     )
 
-    def __init__(self, skill_root: Path | None = None) -> None:
-        self.skill_root = skill_root
+    def __init__(self, design_root: Path | None = None) -> None:
+        self.design_root = design_root
 
     def run(self, task: Task, prior: Sequence[AgentResult]) -> AgentResult:
-        involvement = involvement_for(task.description, self.skill_root)
+        involvement = involvement_for(task.description, self.design_root)
         screen = _screen_name(task.description)
         fields = _fields(task.description)
         handlers = _handlers(prior_text(prior, "backend"))
         field_lines = "\n".join(f"- {field}" for field in fields) or "- One primary input"
         submit = handlers[0] if handlers else "the backend handler for this screen"
-        applied = ", ".join(involvement.applied_names)
-        craft = markdown_section(involvement.bundle.get("craft-floor").text, "Verify")
+        design = involvement.applied
+        colors = color_tokens(design.text)
         body = (
             f"Screen\n{screen}\n\n"
             "Components\n"
@@ -66,15 +66,21 @@ class FrontendAgent(Agent):
             "- Errors are announced to assistive technology\n"
             "- The flow is usable from the keyboard\n\n"
             f"Submit target\n{submit}\n\n"
-            f"Impeccable\nMode: {involvement.mode_line}\n"
-            f"Applied: {applied}\n\n"
-            f"Craft floor\n{craft}\n"
+            "Design\n"
+            f"System: {design.name} ({design.slug})\n"
+            f"Source: {display_path(design.path)}\n"
+            f"Why: {involvement.reason}\n"
+            f"Primary: {colors.get('primary', 'unspecified')}\n"
+            f"Canvas: {colors.get('canvas', 'unspecified')}\n"
+            f"Ink: {colors.get('ink', 'unspecified')}\n"
+            f"{design.description}\n\n"
+            f"Do's and Don'ts\n{guardrails(design.text)}\n"
         )
         return self._result(
-            f"Outlined the {screen} screen with Impeccable ({involvement.mode}): {applied}.",
+            f"Outlined the {screen} screen with {design.slug} ({involvement.reason}).",
             (
                 Artifact(kind="ui", title=f"{screen} UI", body=body),
-                Artifact(kind="impeccable", title="Impeccable skills", body=_catalog(involvement)),
+                Artifact(kind="design", title="getdesign.md", body=_catalog(involvement)),
             ),
         )
 
@@ -109,15 +115,14 @@ def _handlers(backend_body: str) -> list[str]:
 
 
 def _catalog(involvement: Involvement) -> str:
-    names = ", ".join(involvement.bundle.names())
+    slugs = ", ".join(involvement.catalog.slugs())
     lines = [
-        f"Source: {display_root(involvement.bundle.root)}",
-        f"Applied: {', '.join(involvement.applied_names)}",
-        f"Available ({len(involvement.bundle.skills)}): {names}",
+        f"Source: {display_path(involvement.catalog.root)}",
+        f"Applied: {involvement.applied.slug}",
+        f"Available ({len(involvement.catalog.docs)}): {slugs}",
         "",
-        "Playbooks:",
+        "Systems:",
     ]
-    for skill in involvement.bundle.skills:
-        label = skill.title if skill.name == "impeccable" else skill.description or skill.title
-        lines.append(f"- {skill.name} — {skill.path.as_posix()} — {label}")
+    for doc in involvement.catalog.docs:
+        lines.append(f"- {doc.slug} — {display_path(doc.path)} — {doc.name}")
     return "\n".join(lines) + "\n"
