@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from coding_agent.tools.base import Tool
+from coding_agent.tools.find import FindTool
 from coding_agent.tools.read import ReadTool
 from coding_agent.tools.web_search import WebSearchTool
 from coding_agent.tools.write import WriteTool
@@ -19,6 +20,7 @@ def build_tools(root: Path | None = None) -> tuple[Tool, ...]:
     return (
         ReadTool(workspace),
         WriteTool(workspace),
+        FindTool(workspace),
         WebSearchTool(),
     )
 
