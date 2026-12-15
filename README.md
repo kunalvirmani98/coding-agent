@@ -53,7 +53,7 @@ The test suite uses the Python standard library. `find` needs the Graphify insta
 | `find` | Look up a symbol or question in the Graphify knowledge graph. |
 | `web_search` | Research current facts with Grok `grok-4.7` through xAI's web search tool. The result includes source URLs. |
 
-`web_search` calls `https://api.x.ai/v1/responses` and reads the API key from `XAI_API_KEY`. It runs only when that tool is called. `find` runs Graphify only when the graph is missing or a Python or SQL file has changed, then queries that graph. Each tool's full description and parameter schema live on the tool object (`coding_agent.tools.tool_schemas`).
+`web_search` calls `https://api.x.ai/v1/responses` and reads the API key from `XAI_API_KEY`. It runs only when that tool is called. `find` runs Graphify only when the graph is missing or an indexed file has changed, then queries that graph. With `OPENROUTER_API_KEY` set, that build calls OpenRouter: DeepSeek V4 Pro (`deepseek/deepseek-v4-pro`) extracts, and GLM 5.3 (`z-ai/glm-5.3`) names the communities. Without the key, the build stays local and code-only. Each tool's full description and parameter schema live on the tool object (`coding_agent.tools.tool_schemas`).
 
 ## Knowledge graph
 
@@ -64,7 +64,7 @@ git submodule update --init vendor/graphify
 pip install vendor/graphify
 ```
 
-`python3 -m coding_agent find FrontendAgent` builds `graphify-out/graph.json` with `graphify extract --code-only` if it is missing, or `graphify update` if the code changed, then runs Graphify's `def` lookup. A question runs `graphify query`. The graph is not rebuilt when it is already current, and the other commands do not build it.
+`python3 -m coding_agent find FrontendAgent` builds `graphify-out/graph.json` when it is missing. If `OPENROUTER_API_KEY` is set, extraction uses DeepSeek V4 Pro through OpenRouter and community names use GLM 5.3. Otherwise the build is `graphify extract --code-only`. A later find runs `graphify update` only after the indexed files change, then runs Graphify's `def` lookup. A question runs `graphify query`. The graph is not rebuilt when it is already current, and the other commands do not build it.
 
 ## getdesign.md
 

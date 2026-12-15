@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -12,9 +13,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from coding_agent.tools.find import (
+    EXTRACT_MODEL,
+    LABEL_MODEL,
+    OPENROUTER_URL,
     FindTool,
     GraphifyResult,
     _interpret_launch,
+    graphify_env,
     source_stamp,
 )
 from coding_agent.tools.base import ToolError
@@ -112,6 +117,30 @@ class FindTests(unittest.TestCase):
             self.assertTrue(result.data["built"])
             again = FindTool(root).run({"query": "kept"})
             self.assertFalse(again.data["built"])
+
+    def test_openrouter_extracts_with_deepseek_and_labels_with_glm(self) -> None:
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "app.py").write_text("def kept():\n    return 1\n", encoding="utf-8")
+            runner = _Runner()
+            previous = os.environ.get("OPENROUTER_API_KEY")
+            os.environ["OPENROUTER_API_KEY"] = "test-key"
+            try:
+                result = FindTool(root, runner).run({"query": "kept"})
+                env = graphify_env()
+            finally:
+                if previous is None:
+                    os.environ.pop("OPENROUTER_API_KEY", None)
+                else:
+                    os.environ["OPENROUTER_API_KEY"] = previous
+            self.assertTrue(result.ok, result.output)
+            self.assertEqual([call[0] for call in runner.calls], ["extract", "cluster-only", "label", "def"])
+            self.assertIn(f"--model={EXTRACT_MODEL}", runner.calls[0])
+            self.assertNotIn("--code-only", runner.calls[0])
+            self.assertIn("--no-label", runner.calls[1])
+            self.assertIn(f"--model={LABEL_MODEL}", runner.calls[2])
+            self.assertEqual(env["OPENAI_BASE_URL"], OPENROUTER_URL)
+            self.assertEqual(env["OPENAI_API_KEY"], "test-key")
 
     def test_missing_install_is_reported(self) -> None:
         with self.assertRaises(ToolError) as caught:

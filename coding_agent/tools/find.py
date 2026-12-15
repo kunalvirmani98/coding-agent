@@ -1,12 +1,14 @@
 """Find symbols in the workspace knowledge graph.
 
-Graphify builds the graph only when a lookup needs it: the first find, and
-again after a Python or SQL file changes. A fresh graph is queried and not rebuilt.
+Graphify builds the graph only when a lookup needs it. With OPENROUTER_API_KEY
+set, extraction uses DeepSeek V4 Pro and community names use GLM 5.3. Without
+that key, the build stays local and code-only.
 """
 
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -15,13 +17,19 @@ from pathlib import Path
 
 from coding_agent.tools.base import Tool, ToolError, ToolParameter, ToolResult, ToolSpec, optional_int, require_string
 
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
+EXTRACT_MODEL = "deepseek/deepseek-v4-pro"
+LABEL_MODEL = "z-ai/glm-5.3"
+
 DESCRIPTION = (
     "Find where code is defined and how it connects, using the Graphify knowledge graph "
     "in graphify-out/. A symbol such as FrontendAgent uses Graphify's def lookup. A question "
     "uses Graphify's query. Callers, callees, outline, path, and the other Graphify lookups "
-    "are selected with kind. The graph is built with graphify extract --code-only the first "
-    "time it is needed, and rebuilt with graphify update after a Python or SQL file changes. "
-    "A find does not rebuild a graph that is already current."
+    "are selected with kind. When OPENROUTER_API_KEY is set, the first build extracts with "
+    "DeepSeek V4 Pro (deepseek/deepseek-v4-pro) and names communities with GLM 5.3 "
+    "(z-ai/glm-5.3), both through OpenRouter. Without that key the build is local and "
+    "code-only. A later find rebuilds only after the indexed files change, and a current "
+    "graph is queried and not rebuilt."
 )
 
 _KINDS = (
@@ -121,25 +129,63 @@ class FindTool(Tool):
 def ensure_graph(root: Path, runner: Runner) -> str:
     """Build or update the graph when the lookup needs it. Return the command, or ""."""
 
-    stamp = source_stamp(root)
+    semantic = openrouter_enabled()
+    mode = "semantic" if semantic else "code-only"
+    stamp = mode + "\n" + source_stamp(root)
     graph_dir = root / "graphify-out"
     graph = graph_dir / "graph.json"
     stamp_file = graph_dir / _STAMP_NAME
-    if graph.is_file() and _read_stamp(stamp_file) == stamp:
+    stored = _read_stamp(stamp_file)
+    if graph.is_file() and stored == stamp:
         return ""
-    command = "update" if graph.is_file() else "extract"
-    args = [command, str(root), "--no-cluster"]
-    if command == "extract":
-        args.append("--code-only")
-    result = runner(args, root)
-    if result.code != 0:
-        detail = _output(result) or f"Graphify {command} exited {result.code}"
-        raise ToolError(detail)
+    fresh = graph.is_file() and stored.startswith(mode + "\n")
+    commands = graph_commands(root, semantic=semantic, fresh=fresh)
+    for args in commands:
+        result = runner(args, root)
+        if result.code != 0:
+            detail = _output(result) or f"Graphify {args[0]} exited {result.code}"
+            raise ToolError(detail)
     if not graph.is_file():
         raise ToolError("Graphify did not write graphify-out/graph.json")
     graph_dir.mkdir(parents=True, exist_ok=True)
     stamp_file.write_text(stamp + "\n", encoding="utf-8")
-    return command
+    return commands[0][0]
+
+
+def openrouter_enabled() -> bool:
+    return os.environ.get("OPENROUTER_API_KEY", "").strip() != ""
+
+
+def graph_commands(root: Path, *, semantic: bool, fresh: bool) -> list[list[str]]:
+    target = str(root)
+    if not semantic:
+        command = "update" if fresh else "extract"
+        args = [command, target, "--no-cluster"]
+        if command == "extract":
+            args.append("--code-only")
+        return [args]
+    if fresh:
+        return [["update", target, "--no-cluster"]]
+    return [
+        [
+            "extract",
+            target,
+            "--backend=openai",
+            f"--model={EXTRACT_MODEL}",
+            "--no-cluster",
+        ],
+        ["cluster-only", target, "--no-label"],
+        ["label", target, "--backend=openai", f"--model={LABEL_MODEL}"],
+    ]
+
+
+def graphify_env() -> dict[str, str]:
+    env = dict(os.environ)
+    key = env.get("OPENROUTER_API_KEY", "").strip()
+    if key:
+        env["OPENAI_BASE_URL"] = OPENROUTER_URL
+        env["OPENAI_API_KEY"] = key
+    return env
 
 
 def source_stamp(root: Path) -> str:
@@ -158,13 +204,14 @@ def run_graphify(args: Sequence[str], cwd: Path) -> GraphifyResult:
         completed = subprocess.run(
             [sys.executable, "-m", "graphify", *args],
             cwd=cwd,
+            env=graphify_env(),
             capture_output=True,
             text=True,
-            timeout=180,
+            timeout=600 if openrouter_enabled() else 180,
             check=False,
         )
     except subprocess.TimeoutExpired as exc:
-        raise ToolError("Graphify timed out after 180 seconds") from exc
+        raise ToolError("Graphify timed out") from exc
     except OSError as exc:
         raise ToolError(f"could not run Graphify: {exc.strerror}") from exc
     return _interpret_launch(completed.returncode, completed.stdout or "", completed.stderr or "")
