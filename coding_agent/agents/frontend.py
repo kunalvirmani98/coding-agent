@@ -1,11 +1,16 @@
-"""Frontend agent for UI and UX."""
+"""Frontend agent for UI and UX.
+
+Every run loads the Impeccable skills from the vendor submodule and applies them.
+"""
 
 from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from pathlib import Path
 
 from coding_agent.agents.base import Agent, prior_text
+from coding_agent.impeccable import Involvement, display_root, involvement_for, markdown_section
 from coding_agent.models import AgentResult, AgentSpec, Artifact, Task
 
 
@@ -14,9 +19,9 @@ class FrontendAgent(Agent):
         slot=1,
         id="frontend",
         name="Frontend",
-        role="UI and UX.",
-        inputs=("task description", "product framing", "backend handler sketch"),
-        outputs=("screen and component outline", "UX states"),
+        role="UI and UX, using the Impeccable skills.",
+        inputs=("task description", "product framing", "backend handler sketch", "Impeccable skills"),
+        outputs=("screen and component outline", "UX states", "Impeccable skills applied"),
     )
     patterns = (
         r"\bfrontend\b",
@@ -31,12 +36,18 @@ class FrontendAgent(Agent):
         r"\bcss\b",
     )
 
+    def __init__(self, skill_root: Path | None = None) -> None:
+        self.skill_root = skill_root
+
     def run(self, task: Task, prior: Sequence[AgentResult]) -> AgentResult:
+        involvement = involvement_for(task.description, self.skill_root)
         screen = _screen_name(task.description)
         fields = _fields(task.description)
         handlers = _handlers(prior_text(prior, "backend"))
         field_lines = "\n".join(f"- {field}" for field in fields) or "- One primary input"
         submit = handlers[0] if handlers else "the backend handler for this screen"
+        applied = ", ".join(involvement.applied_names)
+        craft = markdown_section(involvement.bundle.get("craft-floor").text, "Verify")
         body = (
             f"Screen\n{screen}\n\n"
             "Components\n"
@@ -54,11 +65,17 @@ class FrontendAgent(Agent):
             "- Every input has a visible label\n"
             "- Errors are announced to assistive technology\n"
             "- The flow is usable from the keyboard\n\n"
-            f"Submit target\n{submit}\n"
+            f"Submit target\n{submit}\n\n"
+            f"Impeccable\nMode: {involvement.mode_line}\n"
+            f"Applied: {applied}\n\n"
+            f"Craft floor\n{craft}\n"
         )
         return self._result(
-            f"Outlined the {screen} screen, its fields, and its UX states.",
-            (Artifact(kind="ui", title=f"{screen} UI", body=body),),
+            f"Outlined the {screen} screen with Impeccable ({involvement.mode}): {applied}.",
+            (
+                Artifact(kind="ui", title=f"{screen} UI", body=body),
+                Artifact(kind="impeccable", title="Impeccable skills", body=_catalog(involvement)),
+            ),
         )
 
 
@@ -89,3 +106,18 @@ def _fields(description: str) -> list[str]:
 
 def _handlers(backend_body: str) -> list[str]:
     return re.findall(r"^(?:GET|POST|PUT|PATCH|DELETE)\s+\S+", backend_body, re.MULTILINE)
+
+
+def _catalog(involvement: Involvement) -> str:
+    names = ", ".join(involvement.bundle.names())
+    lines = [
+        f"Source: {display_root(involvement.bundle.root)}",
+        f"Applied: {', '.join(involvement.applied_names)}",
+        f"Available ({len(involvement.bundle.skills)}): {names}",
+        "",
+        "Playbooks:",
+    ]
+    for skill in involvement.bundle.skills:
+        label = skill.title if skill.name == "impeccable" else skill.description or skill.title
+        lines.append(f"- {skill.name} — {skill.path.as_posix()} — {label}")
+    return "\n".join(lines) + "\n"

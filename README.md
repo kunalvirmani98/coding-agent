@@ -21,9 +21,10 @@ Data modelling writes SQL. It does not execute SQL and it does not emit applicat
 
 ## Run
 
-From the repository root, with Python 3.11 or newer:
+From the repository root, with Python 3.11 or newer. The frontend agent reads Impeccable from a git submodule, so initialize it once after clone:
 
 ```bash
+git submodule update --init vendor/impeccable
 python3 -m coding_agent demo
 python3 -m coding_agent list
 python3 -m coding_agent run "Add a signup form that stores users in Postgres"
@@ -52,3 +53,9 @@ No third-party packages.
 | `web_search` | Research current facts with Grok `grok-4.7` through xAI's web search tool. The result includes source URLs. |
 
 `web_search` calls `https://api.x.ai/v1/responses` and reads the API key from `XAI_API_KEY`. It runs only when that tool is called. Each tool's full description and parameter schema live on the tool object (`coding_agent.tools.tool_schemas`).
+
+## Impeccable
+
+The frontend agent loads [Impeccable](https://github.com/pbakaus/impeccable) on every run. The repository is the `vendor/impeccable` submodule. Skills are read from `vendor/impeccable/.cursor/skills/impeccable`.
+
+Each frontend run applies the core skill and `craft-floor`, then any command named in the task (`critique`, `audit`, `polish`, and the rest). When the task names none, it applies `new-work`. The run also lists every skill in the submodule so the agent can open the other playbooks.
