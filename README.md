@@ -40,3 +40,15 @@ python3 -m unittest discover -s tests -v
 ```
 
 No third-party packages.
+
+## Tools
+
+`read`, `write`, and `web_search` are available for turning a user's request into a PRD. Nothing in this repository chooses a tool or runs an agent loop yet.
+
+| Tool | Description |
+| --- | --- |
+| `read` | Read a UTF-8 file in the workspace, including an existing PRD or notes. |
+| `write` | Create or replace a UTF-8 file, such as the PRD itself. |
+| `web_search` | Research current facts with Grok `grok-4.7` through xAI's web search tool. The result includes source URLs. |
+
+`web_search` calls `https://api.x.ai/v1/responses` and reads the API key from `XAI_API_KEY`. It runs only when that tool is called. Each tool's full description and parameter schema live on the tool object (`coding_agent.tools.tool_schemas`).
