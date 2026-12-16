@@ -12,6 +12,7 @@ from coding_agent.agents import AGENT_SLOTS
 from coding_agent.agents.web_fetching import DocsFetchError, WebFetchingAgent
 from coding_agent.coordinator import Coordinator
 from coding_agent.loop import CodegenError, run_loop
+from coding_agent.tools.find import FindTool
 from coding_agent.models import Plan, Task
 from coding_agent.prompts import ORCHESTRATOR_PROMPT
 
@@ -42,6 +43,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "loop":
         return _loop()
+    if args.command == "find":
+        return _find(args.query, args.kind, args.target, args.depth)
     try:
         slots = None if args.agents is None else _parse_slots(args.agents)
         plan = Coordinator().run(
@@ -169,6 +172,11 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("demo", help="Run offline sample tasks")
     sub.add_parser("orchestrator", help="Print the PRD reconciliation prompt")
     sub.add_parser("loop", help="Write code from PRDs in prds/ and docs/prds/")
+    find = sub.add_parser("find", help="Look up the workspace in the Graphify knowledge graph")
+    find.add_argument("query", help="Symbol, file, or question")
+    find.add_argument("--kind", help="Graphify lookup such as def, callers, query, or path")
+    find.add_argument("--target", help="Second symbol for chain or path")
+    find.add_argument("--depth", type=int, help="Caller hops when kind is callers")
     run = sub.add_parser("run", help="Route one task and print each agent's output")
     run.add_argument("task", help="Coding task in plain language")
     run.add_argument(
@@ -178,6 +186,22 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--docs-url", help="Documentation URL for the web fetching agent")
     run.add_argument("--json", action="store_true", help="Print the plan as JSON")
     return parser
+
+
+def _find(query: str, kind: str | None, target: str | None, depth: int | None) -> int:
+    arguments: dict[str, object] = {"query": query}
+    if kind is not None:
+        arguments["kind"] = kind
+    if target is not None:
+        arguments["target"] = target
+    if depth is not None:
+        arguments["depth"] = depth
+    result = FindTool(Path.cwd()).run(arguments)
+    if not result.ok:
+        sys.stderr.write(result.output if result.output.endswith("\n") else result.output + "\n")
+        return 1
+    sys.stdout.write(result.output)
+    return 0
 
 
 def _loop() -> int:

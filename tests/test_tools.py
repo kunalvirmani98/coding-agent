@@ -28,12 +28,13 @@ def _schemas() -> dict[str, dict[str, object]]:
 class DescriptionTests(unittest.TestCase):
     def test_catalog_lists_read_write_and_web_search(self) -> None:
         names = [tool.spec.name for tool in build_tools(Path("."))]
-        self.assertEqual(names, ["read", "write", "web_search"])
+        self.assertEqual(names, ["read", "write", "find", "web_search"])
 
     def test_descriptions_say_what_each_tool_is_for(self) -> None:
         schemas = _schemas()
         self.assertIn("PRD", schemas["read"]["description"])
         self.assertIn("product requirements document", schemas["write"]["description"])
+        self.assertIn("Graphify", schemas["find"]["description"])
         self.assertIn("grok-4.7", schemas["web_search"]["description"])
         self.assertIn("source URLs", schemas["web_search"]["description"])
         read_required = schemas["read"]["parameters"]["required"]  # type: ignore[index]

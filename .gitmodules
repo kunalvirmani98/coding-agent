@@ -1,3 +1,6 @@
 [submodule "vendor/getdesign"]
 	path = vendor/getdesign
 	url = https://github.com/VoltAgent/awesome-design-md.git
+[submodule "vendor/graphify"]
+	path = vendor/graphify
+	url = https://github.com/Graphify-Labs/graphify.git

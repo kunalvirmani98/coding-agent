@@ -40,19 +40,31 @@ python3 -m coding_agent run "Add a form" --agents 1,7
 python3 -m unittest discover -s tests -v
 ```
 
-No third-party packages.
+The test suite uses the Python standard library. `find` needs the Graphify install above.
 
 ## Tools
 
-`read`, `write`, and `web_search` are available for turning a user's request into a PRD. The orchestrator is a prompt only. The agent loop reads the reconciled PRDs and writes code.
+`read`, `write`, `find`, and `web_search` are available for turning a user's request into a PRD. The orchestrator is a prompt only. The agent loop reads the reconciled PRDs and writes code.
 
 | Tool | Description |
 | --- | --- |
 | `read` | Read a UTF-8 file in the workspace, including an existing PRD or notes. |
 | `write` | Create or replace a UTF-8 file, such as the PRD itself. |
+| `find` | Look up a symbol or question in the Graphify knowledge graph. |
 | `web_search` | Research current facts with Grok `grok-4.7` through xAI's web search tool. The result includes source URLs. |
 
-`web_search` calls `https://api.x.ai/v1/responses` and reads the API key from `XAI_API_KEY`. It runs only when that tool is called. Each tool's full description and parameter schema live on the tool object (`coding_agent.tools.tool_schemas`).
+`web_search` calls `https://api.x.ai/v1/responses` and reads the API key from `XAI_API_KEY`. It runs only when that tool is called. `find` runs Graphify only when the graph is missing or an indexed file has changed, then queries that graph. With `OPENROUTER_API_KEY` set, that build calls OpenRouter: DeepSeek V4 Pro (`deepseek/deepseek-v4-pro`) extracts, and GLM 5.3 (`z-ai/glm-5.3`) names the communities. Without the key, the build stays local and code-only. Each tool's full description and parameter schema live on the tool object (`coding_agent.tools.tool_schemas`).
+
+## Knowledge graph
+
+[Graphify](https://github.com/Graphify-Labs/graphify) is the `vendor/graphify` submodule. Install it once:
+
+```bash
+git submodule update --init vendor/graphify
+pip install vendor/graphify
+```
+
+`python3 -m coding_agent find FrontendAgent` builds `graphify-out/graph.json` when it is missing. If `OPENROUTER_API_KEY` is set, extraction uses DeepSeek V4 Pro through OpenRouter and community names use GLM 5.3. Otherwise the build is `graphify extract --code-only`. A later find runs `graphify update` only after the indexed files change, then runs Graphify's `def` lookup. A question runs `graphify query`. The graph is not rebuilt when it is already current, and the other commands do not build it.
 
 ## getdesign.md
 
